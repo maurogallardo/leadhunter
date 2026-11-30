@@ -32,3 +32,20 @@ export function leerConfiguracionLocalidades(env: Record<string, string | undefi
   if (errores.length > 0) return { ok: false, errores };
   return { ok: true, config: { supabaseUrl, supabaseClave, modo } };
 }
+
+/** Provincia por defecto de "Cargar localidades oficiales": Córdoba (Georef / INDEC). */
+export const PROVINCIA_POR_DEFECTO = '14';
+
+export type ResultadoProvincia = { ok: true; provinciaId: string } | { ok: false; error: string };
+
+/**
+ * Código de provincia (Georef / INDEC) de la variable PROVINCIA_ID: dos
+ * dígitos. Vacía o ausente -> 14 (Córdoba), igual que antes. Solo la usa
+ * "Cargar localidades oficiales". El error no muestra el valor.
+ */
+export function leerProvinciaId(env: Record<string, string | undefined>): ResultadoProvincia {
+  const valor = env['PROVINCIA_ID']?.trim() ?? '';
+  if (valor === '') return { ok: true, provinciaId: PROVINCIA_POR_DEFECTO };
+  if (!/^\d{2}$/.test(valor)) return { ok: false, error: 'PROVINCIA_ID tiene que ser un código de dos dígitos (ej. 14 o 06).' };
+  return { ok: true, provinciaId: valor };
+}

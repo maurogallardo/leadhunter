@@ -1,7 +1,7 @@
 // Pruebas de la lectura de la lista oficial. Datos con la FORMA de Georef y
 // del censo, pero con nombres y números inventados.
 import { describe, expect, it } from 'vitest';
-import { leerConfiguracionLocalidades } from './modo.js';
+import { leerConfiguracionLocalidades, leerProvinciaId } from './modo.js';
 import { limpiarNombreOficial, normalizarNombre, normalizarProvincia } from './normalizar.js';
 import { agregarPoblacion, claveFila, filasDesdeGeoref, nombresOriginales, poblacionPorMunicipio, resumirCarga } from './oficiales.js';
 
@@ -108,6 +108,25 @@ describe('poblacionPorMunicipio y agregarPoblacion', () => {
     expect(mapa.size).toBe(1);
   });
 
+  it('códigos de 5 dígitos (provincia con cero adelante) se completan a 6; los de 6 no cambian', () => {
+    const mapa = poblacionPorMunicipio('CODGL;Viv;Pob\n60007;1;17.552\n140007;1;9.681\n');
+    expect(mapa.get('060007')).toBe(17552);
+    expect(mapa.has('60007')).toBe(false);
+    expect(mapa.get('140007')).toBe(9681);
+    expect(mapa.size).toBe(2);
+  });
+
+  it('una localidad con municipio 06xxxx (forma de Buenos Aires) toma la población del código sin cero', () => {
+    const filas = filasDesdeGeoref(
+      respuesta('localidades', [
+        localidad('0600701', 'Pueblo Inventado', { provincia: { id: '06', nombre: 'Provincia Inventada' }, municipio: { id: '060007', nombre: 'M' } }),
+      ]),
+      'localidad',
+    );
+    const [fila] = agregarPoblacion(filas, poblacionPorMunicipio('CODGL;Viv;Pob\n60007;1;17.552\n'));
+    expect(fila?.poblacion_municipio).toBe(17552);
+  });
+
   it('CSV sin las columnas esperadas -> error', () => {
     expect(() => poblacionPorMunicipio('A;B\n1;2')).toThrow(/CODGL/);
   });
@@ -158,5 +177,25 @@ describe('leerConfiguracionLocalidades', () => {
     expect(leerConfiguracionLocalidades({ ...base }).ok).toBe(false);
     const sinClave = leerConfiguracionLocalidades({ MODO: 'aplicar' });
     expect(sinClave.ok).toBe(false);
+  });
+});
+
+describe('leerProvinciaId', () => {
+  it('sin valor o vacío -> 14 (Córdoba, como antes)', () => {
+    expect(leerProvinciaId({})).toEqual({ ok: true, provinciaId: '14' });
+    expect(leerProvinciaId({ PROVINCIA_ID: '  ' })).toEqual({ ok: true, provinciaId: '14' });
+  });
+
+  it('acepta dos dígitos', () => {
+    expect(leerProvinciaId({ PROVINCIA_ID: '06' })).toEqual({ ok: true, provinciaId: '06' });
+    expect(leerProvinciaId({ PROVINCIA_ID: ' 14 ' })).toEqual({ ok: true, provinciaId: '14' });
+  });
+
+  it('formato inválido -> error que no muestra el valor', () => {
+    for (const PROVINCIA_ID of ['7', '007', 'ab', '9 9', '99&x=1']) {
+      const r = leerProvinciaId({ PROVINCIA_ID });
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error).not.toContain(PROVINCIA_ID);
+    }
   });
 });
