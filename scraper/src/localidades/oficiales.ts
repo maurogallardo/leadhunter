@@ -92,10 +92,16 @@ export function filasDesdeGeoref(json: unknown, tipo: TipoLocalidad): FilaLocali
   });
 }
 
+/** Largo del código de gobierno local (2 de provincia + 4), igual que el id de municipio de Georef. */
+const LARGO_CODIGO_GOBIERNO_LOCAL = 6;
+
 /**
  * Lee el CSV del Censo 2022 por gobierno local (separado por ";", con
  * puntos de miles). Devuelve código de gobierno local -> población.
  * Los valores "." (sin dato) se ignoran.
+ * En la copia del INDEC los códigos de provincia con cero adelante (02 y 06)
+ * vienen sin ese cero (ej. 60007 en vez de 060007): se completan a 6 dígitos
+ * para que crucen con Georef. Los de 6 dígitos (ej. Córdoba, 14xxxx) no cambian.
  */
 export function poblacionPorMunicipio(csv: string): Map<string, number> {
   const lineas = csv.replace(/^﻿/, '').split(/\r?\n/).filter((l) => l.trim() !== '');
@@ -110,7 +116,7 @@ export function poblacionPorMunicipio(csv: string): Map<string, number> {
     const codigo = (celdas[iCodigo] ?? '').trim();
     const valor = (celdas[iPoblacion] ?? '').trim().replace(/\./g, '');
     if (!/^\d+$/.test(codigo) || !/^\d+$/.test(valor)) continue;
-    resultado.set(codigo, Number(valor));
+    resultado.set(codigo.padStart(LARGO_CODIGO_GOBIERNO_LOCAL, '0'), Number(valor));
   }
   return resultado;
 }

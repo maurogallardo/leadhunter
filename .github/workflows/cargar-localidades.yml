@@ -2,7 +2,8 @@ name: Cargar localidades oficiales
 
 # Solo se lanza a mano: GitHub -> Actions -> "Cargar localidades oficiales" -> Run workflow.
 # Baja de la API Georef (datos.gob.ar, fuente INDEC) las localidades y
-# localidades censales de Córdoba, y la población por municipio del
+# localidades censales de UNA provincia (provincia_id, por defecto 14 =
+# Córdoba; 06 = Buenos Aires), y la población por municipio del
 # Censo 2022 (INDEC). Las guarda en public.localidades_oficiales.
 # - vista_previa: solo cuenta, no guarda nada.
 # - aplicar: guarda (si se corre dos veces, no duplica: actualiza).
@@ -18,6 +19,11 @@ on:
         options:
           - vista_previa
           - aplicar
+      provincia_id:
+        description: 'Código de provincia de dos dígitos (Georef / INDEC). 14 = Córdoba, 06 = Buenos Aires'
+        required: true
+        type: string
+        default: '14'
 
 permissions:
   contents: read
@@ -49,11 +55,12 @@ jobs:
           npm run build
 
       # Única etapa con acceso a los secretos de Supabase.
-      # El modo se pasa por variable de entorno (nunca pegado en el script).
+      # El modo y la provincia se pasan por variable de entorno (nunca pegados en el script).
       - name: Cargar localidades (solo imprime números)
         working-directory: scraper
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           MODO: ${{ inputs.modo }}
+          PROVINCIA_ID: ${{ inputs.provincia_id }}
         run: node dist/cargar-localidades.js

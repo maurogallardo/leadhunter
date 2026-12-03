@@ -1,5 +1,6 @@
 // "Cargar localidades oficiales": baja de la API Georef (datos.gob.ar,
-// fuente INDEC) las localidades y las localidades censales de Córdoba, y
+// fuente INDEC) las localidades y las localidades censales de UNA provincia
+// (PROVINCIA_ID; por defecto 14 = Córdoba), y
 // lee la población por municipio del Censo 2022 (INDEC) de la copia fija
 // del repo (scraper/datos/, ver LEEME.md). Las guarda en
 // public.localidades_oficiales (migración 0005).
@@ -8,6 +9,8 @@
 // Variables de entorno:
 //   SUPABASE_URL, SUPABASE_SECRET_KEY  (Secrets de GitHub, solo en ese paso)
 //   MODO                               "vista_previa" (solo cuenta) o "aplicar"
+//   PROVINCIA_ID                       código de dos dígitos (Georef / INDEC);
+//                                      vacío -> 14 (Córdoba)
 //
 // Por consola solo salen números. Son datos públicos oficiales, pero igual
 // no se imprimen nombres.
@@ -17,7 +20,7 @@ import { codigoDeErrorSeguro } from './importacion/decision.js';
 import { guardarLocalidades, leerClavesExistentes } from './localidades/base-localidades.js';
 import { leerCopiaCenso } from './localidades/censo.js';
 import { codigoDeCausa, describirErrorDescarga, ErrorDescarga, type FuenteDescarga } from './localidades/descarga.js';
-import { leerConfiguracionLocalidades } from './localidades/modo.js';
+import { leerConfiguracionLocalidades, leerProvinciaId } from './localidades/modo.js';
 import {
   agregarPoblacion,
   filasDesdeGeoref,
@@ -27,8 +30,6 @@ import {
   type TipoLocalidad,
 } from './localidades/oficiales.js';
 
-/** Provincia de Córdoba en Georef / INDEC. */
-const PROVINCIA_CORDOBA = '14';
 const GEOREF = 'https://apis.datos.gob.ar/georef/api';
 const ENDPOINT: Record<TipoLocalidad, string> = { localidad: 'localidades', localidad_censal: 'localidades-censales' };
 const ESPERA_MS = 60_000;
@@ -47,16 +48,19 @@ async function bajar(url: string, como: 'json' | 'texto', fuente: FuenteDescarga
   }
 }
 
-const urlGeoref = (tipo: TipoLocalidad): string =>
-  `${GEOREF}/${ENDPOINT[tipo]}?provincia=${PROVINCIA_CORDOBA}&max=5000&campos=completo`;
+const urlGeoref = (tipo: TipoLocalidad, provinciaId: string): string =>
+  `${GEOREF}/${ENDPOINT[tipo]}?provincia=${provinciaId}&max=5000&campos=completo`;
 
 async function principal(): Promise<number> {
   const resultado = leerConfiguracionLocalidades(process.env);
-  if (!resultado.ok) {
-    for (const error of resultado.errores) console.log(`ERROR: ${error}`);
+  const provincia = leerProvinciaId(process.env);
+  if (!resultado.ok || !provincia.ok) {
+    if (!resultado.ok) for (const error of resultado.errores) console.log(`ERROR: ${error}`);
+    if (!provincia.ok) console.log(`ERROR: ${provincia.error}`);
     return 1;
   }
   const { supabaseUrl, supabaseClave, modo } = resultado.config;
+  const { provinciaId } = provincia;
 
   // 1. Bajar las fuentes oficiales
   let jsonLocalidades: unknown;
@@ -72,8 +76,8 @@ async function principal(): Promise<number> {
     }
   };
   const descargas = await Promise.allSettled([
-    bajar(urlGeoref('localidad'), 'json', 'georef', 'descarga de localidades'),
-    bajar(urlGeoref('localidad_censal'), 'json', 'georef', 'descarga de localidades censales'),
+    bajar(urlGeoref('localidad', provinciaId), 'json', 'georef', 'descarga de localidades'),
+    bajar(urlGeoref('localidad_censal', provinciaId), 'json', 'georef', 'descarga de localidades censales'),
     leerCenso(),
   ]);
   const fallas = descargas.flatMap((d) => (d.status === 'rejected' ? [d.reason] : []));
@@ -106,6 +110,12 @@ async function principal(): Promise<number> {
     console.log('ERROR: la lista oficial vino vacía. No se guarda nada.');
     return 1;
   }
+  // Nunca guardar filas de otra provincia que la pedida.
+  const deOtraProvincia = filas.filter((f) => f.provincia_id !== provinciaId).length;
+  if (deOtraProvincia > 0) {
+    console.log(`ERROR: la lista oficial trajo ${deOtraProvincia} localidades de otra provincia. No se guarda nada.`);
+    return 1;
+  }
 
   // 3. Comparar con lo que ya está guardado
   const db = crearCliente(supabaseUrl, supabaseClave);
@@ -135,6 +145,7 @@ async function principal(): Promise<number> {
 
   console.log('===== RESUMEN CARGAR LOCALIDADES OFICIALES =====');
   console.log(`Modo: ${modo === 'aplicar' ? 'aplicar' : 'vista previa (no se guardo nada)'}`);
+  console.log(`Provincia (codigo): ${provinciaId}`);
   console.log(`Localidades (Georef): ${resumen.localidades}`);
   console.log(`Localidades censales (Georef): ${resumen.localidadesCensales}`);
   console.log(`Nombres con caracteres invisibles limpiados: ${resumen.conInvisiblesLimpiados}`);

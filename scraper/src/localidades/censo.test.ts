@@ -17,6 +17,9 @@ describe('copia fija del censo', () => {
     expect(poblacion.size).toBe(2291);
     // Córdoba (provincia 14): 428 gobiernos locales.
     expect([...poblacion.keys()].filter((codigo) => codigo.startsWith('14')).length).toBe(428);
+    // Buenos Aires (06): 135 partidos. En el CSV vienen sin el cero de adelante.
+    expect([...poblacion.keys()].filter((codigo) => codigo.startsWith('06')).length).toBe(135);
+    expect([...poblacion.keys()].every((codigo) => /^\d{6}$/.test(codigo))).toBe(true);
     expect([...poblacion.values()].every((n) => Number.isInteger(n) && n >= 0)).toBe(true);
   });
 

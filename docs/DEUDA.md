@@ -20,6 +20,7 @@ Cuando un tema se resuelve, se cambia su estado a "cerrado" con la fecha.
 | 13 | Copia fija del censo 2022 en el repo; reemplazar a mano si INDEC publica una corrección | bajo | 2026-11-17 | abierto |
 | 14 | Localidad "Paraje" en el panel: revisar si es un nombre real o un resto de antes de la regla nueva | bajo | 2026-11-17 | abierto |
 | 15 | docs/DECISIONES.md no existe aunque la constitución manda leerlo | bajo | 2026-11-17 | abierto |
+| 16 | Buenos Aires: faltan cargar localidades y zonas; CABA queda para una tanda aparte | bajo | 2026-11-30 | abierto |
 
 ---
 
@@ -171,4 +172,13 @@ Cuando un tema se resuelve, se cambia su estado a "cerrado" con la fecha.
 - **Qué hay que hacer:** decidir con Mauro si se crea el archivo o si se saca esa regla de las instrucciones.
 - **Riesgo:** bajo.
 - **Fecha:** 2026-11-17.
+- **Estado:** abierto.
+
+### 16. Buenos Aires: faltan cargar localidades y zonas; CABA queda para una tanda aparte
+
+- **Qué es:** "Cargar localidades oficiales" ya acepta un código de provincia (`provincia_id`, por defecto 14 = Córdoba) y hay SQL de zonas genéricos por provincia (`supabase/datos/zonas_provincia_*.sql`), pero la lista oficial y las zonas de Buenos Aires (06) todavía no están cargadas. La Ciudad Autónoma de Buenos Aires (02) queda fuera.
+- **Por qué importa:** la cola no busca negocios en Buenos Aires hasta que se carguen y activen sus zonas.
+- **Qué hay que hacer:** correr "Cargar localidades oficiales" con `provincia_id` 06 (vista previa y después aplicar), después los pasos 1 a 3 de `zonas_provincia_*.sql` y activar por tandas (paso 4). CABA, en una tanda aparte.
+- **Riesgo:** bajo.
+- **Fecha:** 2026-11-30.
 - **Estado:** abierto.
