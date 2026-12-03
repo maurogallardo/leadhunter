@@ -10,7 +10,7 @@ Cuando un tema se resuelve, se cambia su estado a "cerrado" con la fecha.
 | 3 | Claves y contraseñas a renovar | medio | 2026-11-16 | abierto |
 | 4 | Bloqueo de Google y relanzamiento sin verificar en un caso real | medio | 2026-11-16 | abierto |
 | 11 | La regla de "dos búsquedas seguidas sin resultados" frena la cola en pueblos chicos | medio | 2026-11-16 | abierto |
-| 17 | Provincia de los leads guardada como "Provincia de Buenos Aires" en vez de "Buenos Aires" | medio | 2026-12-03 | abierto |
+| 17 | Provincia de los leads guardada como "Provincia de Buenos Aires" en vez de "Buenos Aires" | medio | 2026-12-03 | cerrado (2026-12-03) |
 | 5 | Workflows programados de GitHub pueden retrasarse o desactivarse | bajo | 2026-11-16 | abierto |
 | 6 | Faltan zonas de Córdoba fuera de la capital | bajo | 2026-11-16 | abierto |
 | 7 | Unos 70 resultados como máximo por búsqueda | bajo | 2026-11-16 | abierto |
@@ -91,7 +91,13 @@ Cuando un tema se resuelve, se cambia su estado a "cerrado" con la fecha.
   - Leads ya guardados: Mauro corre a mano `supabase/datos/leads_normalizar_provincia.sql` (con la exportación del 2026-12-03 como respaldo).
 - **Riesgo:** medio.
 - **Fecha:** 2026-12-03.
-- **Estado:** abierto. Se cierra solo cuando Mauro corra el SQL y los números queden verificados.
+- **Estado:** cerrado (2026-12-03).
+- **Verificación (2026-12-03):**
+  - Mauro corrió a mano `supabase/datos/leads_normalizar_provincia.sql` en el SQL Editor el 2026-12-03, con la exportación completa de `leads` hecha antes. Devolvió: `filas_corregidas` 1268, `quedan_con_provincia_de` 0, `leads_buenos_aires` 1271 (coincide con lo esperado).
+  - En el panel, la lista de Provincia ya no muestra "Provincia de Buenos Aires" y "Buenos Aires" muestra leads.
+  - De los 1271 leads de Buenos Aires, 899 están activos (los que muestra el panel) y 372 están descartados con motivo `sin_contacto_inicial` (regla que ya existía).
+  - El código (`unificarProvincia`) está cubierto por 358 tests, verdes en `main`.
+  - Pendiente de confirmar con datos reales: que los leads NUEVOS de Google se guarden como 'Buenos Aires'. Se confirma en la próxima tanda de Buenos Aires (zonas de prioridad 11 a 100). Si aparece 'Provincia de Buenos Aires' otra vez, reabrir este ítem.
 
 ## Riesgo bajo
 
