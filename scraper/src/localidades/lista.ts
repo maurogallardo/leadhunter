@@ -21,6 +21,13 @@ export interface LocalidadOficialMinima {
 export function crearListaLocalidades(filas: readonly LocalidadOficialMinima[]): ListaLocalidades {
   // provincia normalizada -> (nombre normalizado -> nombre oficial)
   const porProvincia = new Map<string, Map<string, string>>();
+  // provincia normalizada -> nombre oficial de la provincia (para unificarProvincia)
+  const provincias = new Map<string, string>();
+  for (const f of filas) {
+    const oficial = limpiarNombreOficial(f.provincia);
+    const clave = normalizarProvincia(oficial);
+    if (clave !== '' && !provincias.has(clave)) provincias.set(clave, oficial);
+  }
   const agregar = (provincia: string, nombre: string | null): void => {
     if (nombre === null) return;
     const oficial = limpiarNombreOficial(nombre);
@@ -46,6 +53,7 @@ export function crearListaLocalidades(filas: readonly LocalidadOficialMinima[]):
       return clave !== '' && porProvincia.has(clave);
     },
     oficial: (nombre, provincia) => porProvincia.get(normalizarProvincia(provincia))?.get(normalizarNombre(nombre)) ?? null,
+    provincias: [...provincias.values()],
   };
 }
 

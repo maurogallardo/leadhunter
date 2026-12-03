@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { mapearFilaGosom } from '../limpieza/gosom.js';
 import { elegirLocalidad } from '../limpieza/localidad.js';
 import { crearListaLocalidades, LISTA_VACIA } from './lista.js';
+import { unificarProvincia } from './normalizar.js';
 
 const lista = crearListaLocalidades([
   { nombre: 'Córdoba', provincia: 'Córdoba', municipio: 'Córdoba', localidad_censal: 'Córdoba' },
@@ -115,5 +116,80 @@ describe('mapearFilaGosom con lista oficial', () => {
     );
     expect(lead?.localidad).toBeUndefined();
     expect(lead?.fuentes['localidad']).toBeUndefined();
+  });
+});
+
+describe('unificarProvincia', () => {
+  // Nombres oficiales de provincia (públicos, como en localidades_oficiales).
+  const oficiales = ['Córdoba', 'Buenos Aires'];
+  const unificar = (p: string | null | undefined) => unificarProvincia(p, oficiales);
+
+  it('pasa al nombre oficial sin importar mayúsculas, tildes ni "Provincia de"', () => {
+    expect(unificar('Provincia de Buenos Aires')).toBe('Buenos Aires');
+    expect(unificar('Buenos Aires')).toBe('Buenos Aires');
+    expect(unificar('buenos aires')).toBe('Buenos Aires');
+    expect(unificar('Provincia de Córdoba')).toBe('Córdoba');
+    expect(unificar('Córdoba')).toBe('Córdoba');
+  });
+
+  it('la Ciudad de Buenos Aires NUNCA pasa a ser la provincia', () => {
+    for (const ciudad of ['Cdad. Autónoma de Buenos Aires', 'Ciudad Autónoma de Buenos Aires', 'capital federal']) {
+      expect(unificar(ciudad)).toBe(ciudad);
+    }
+  });
+
+  it('sin coincidencia con la lista: sin cambios', () => {
+    expect(unificar('Gran Buenos Aires')).toBe('Gran Buenos Aires');
+    expect(unificar('Santa Fe')).toBe('Santa Fe');
+    expect(unificar('Departamento de Cerro Largo')).toBe('Departamento de Cerro Largo');
+  });
+
+  it('vacío o nulo: sin cambios', () => {
+    expect(unificar('')).toBe('');
+    expect(unificar('   ')).toBe('   ');
+    expect(unificar(null)).toBeNull();
+    expect(unificar(undefined)).toBeUndefined();
+  });
+
+  it('sin lista oficial: sin cambios', () => {
+    expect(unificarProvincia('Provincia de Buenos Aires', [])).toBe('Provincia de Buenos Aires');
+  });
+});
+
+describe('provincia del lead con lista oficial', () => {
+  const listaDos = crearListaLocalidades([
+    { nombre: 'Córdoba', provincia: 'Córdoba', municipio: 'Córdoba', localidad_censal: 'Córdoba' },
+    { nombre: 'San Justo', provincia: 'Buenos Aires', municipio: 'La Matanza', localidad_censal: 'San Justo' },
+  ]);
+  const fila = (state: string) => ({
+    title: 'Almacén Inventado',
+    address: 'Calle Falsa 123',
+    complete_address: JSON.stringify({ city: 'San Justo', state, country: 'AR' }),
+  });
+
+  it('la lista conoce el nombre oficial de cada provincia', () => {
+    expect(listaDos.provincias).toEqual(['Córdoba', 'Buenos Aires']);
+    expect(LISTA_VACIA.provincias).toEqual([]);
+  });
+
+  it('"Provincia de Buenos Aires" se guarda como "Buenos Aires" (y la localidad se sigue validando)', () => {
+    const lead = mapearFilaGosom(fila('Provincia de Buenos Aires'), listaDos);
+    expect(lead?.provincia).toBe('Buenos Aires');
+    expect(lead?.localidad).toBe('San Justo');
+    expect(lead?.fuentes['provincia']).toEqual(['gosom']);
+  });
+
+  it('Córdoba sigue igual', () => {
+    expect(mapearFilaGosom(fila('Córdoba'), listaDos)?.provincia).toBe('Córdoba');
+  });
+
+  it('la Ciudad y las provincias sin lista quedan como vinieron', () => {
+    expect(mapearFilaGosom(fila('Cdad. Autónoma de Buenos Aires'), listaDos)?.provincia).toBe('Cdad. Autónoma de Buenos Aires');
+    expect(mapearFilaGosom(fila('Santa Fe'), listaDos)?.provincia).toBe('Santa Fe');
+  });
+
+  it('sin lista (o lista vacía) se guarda como hoy', () => {
+    expect(mapearFilaGosom(fila('Provincia de Buenos Aires'))?.provincia).toBe('Provincia de Buenos Aires');
+    expect(mapearFilaGosom(fila('Provincia de Buenos Aires'), LISTA_VACIA)?.provincia).toBe('Provincia de Buenos Aires');
   });
 });

@@ -24,3 +24,20 @@ export function normalizarNombre(texto: string | null | undefined): string {
 export function normalizarProvincia(texto: string | null | undefined): string {
   return normalizarNombre(texto).replace(/^provincia de /, '').replace(/ province$/, '');
 }
+
+/**
+ * Provincia a guardar en un lead. Si coincide con una provincia de la lista
+ * oficial (comparando con normalizarProvincia: sin mayúsculas, sin tildes y
+ * sin "Provincia de"), devuelve el nombre oficial ("Provincia de Buenos
+ * Aires" -> "Buenos Aires"). Si no coincide con ninguna, la devuelve SIN
+ * CAMBIOS (ej. "Cdad. Autónoma de Buenos Aires", "Gran Buenos Aires",
+ * provincias sin lista o de otros países). Vacío o nulo: sin cambios.
+ */
+export function unificarProvincia<T extends string | null | undefined>(
+  provincia: T,
+  provinciasOficiales: readonly string[],
+): T | string {
+  const clave = normalizarProvincia(provincia);
+  if (clave === '') return provincia;
+  return provinciasOficiales.find((oficial) => normalizarProvincia(oficial) === clave) ?? provincia;
+}
