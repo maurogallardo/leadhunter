@@ -17,6 +17,7 @@
 // No se inventan datos: lo que no se puede leer queda vacío.
 
 import { limpiarEmail } from './emails.js';
+import { unificarProvincia } from '../localidades/normalizar.js';
 import { elegirLocalidad, type ListaLocalidades } from './localidad.js';
 import { linkWhatsapp, normalizarTelefono } from './telefonos.js';
 import type { Fuentes, Lead } from './tipos.js';
@@ -118,7 +119,9 @@ export function mapearFilaGosom(fila: FilaGosom, lista?: ListaLocalidades): Lead
     const provincia = texto(completa.state);
     const codigoPais = texto(completa.country)?.toUpperCase();
     if (provincia) {
-      lead.provincia = provincia;
+      // Con lista oficial: "Provincia de Buenos Aires" -> "Buenos Aires".
+      // Si no coincide con ninguna provincia de la lista, queda como vino.
+      lead.provincia = unificarProvincia(provincia, lista?.provincias ?? []);
       anotar('provincia');
     }
     if (codigoPais) {

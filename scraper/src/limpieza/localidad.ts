@@ -139,6 +139,8 @@ export interface ListaLocalidades {
   tieneLista(provincia: string | null | undefined): boolean;
   /** Nombre oficial si el nombre está en la lista de esa provincia; si no, null. */
   oficial(nombre: string, provincia: string | null | undefined): string | null;
+  /** Nombres oficiales de las provincias que tienen lista (ej. "Córdoba", "Buenos Aires"). */
+  provincias: readonly string[];
 }
 
 /**
