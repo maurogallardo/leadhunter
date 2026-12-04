@@ -14,9 +14,14 @@ const SELECCION_LEAD = COLUMNAS_LEAD.join(',');
 /** Máximo de candidatos por consulta (alcanza de sobra para decidir). */
 const LIMITE_CANDIDATOS = 50;
 
-export function crearCliente(url: string, claveSecreta: string): SupabaseClient {
+/**
+ * Cliente con la clave secreta. "fetch" es opcional: Procesar cola pasa uno
+ * con tope de tiempo por llamada (ver cola/limite.ts). Sin él, igual que antes.
+ */
+export function crearCliente(url: string, claveSecreta: string, fetchPropio?: typeof fetch): SupabaseClient {
   return createClient(url, claveSecreta, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    ...(fetchPropio ? { global: { fetch: fetchPropio } } : {}),
   });
 }
 

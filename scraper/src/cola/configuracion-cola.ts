@@ -1,7 +1,13 @@
 // Variables de entorno de "Armar cola" y "Procesar cola".
 // Los mensajes de error nombran la variable, NUNCA su valor.
 
-import { MINUTOS_RELANZAR_MAXIMO, MINUTOS_RELANZAR_POR_DEFECTO } from './reglas.js';
+import {
+  MINUTOS_RELANZAR_MAXIMO,
+  MINUTOS_RELANZAR_POR_DEFECTO,
+  SEGUNDOS_POR_BUSQUEDA_MAXIMO,
+  SEGUNDOS_POR_BUSQUEDA_MINIMO,
+  SEGUNDOS_POR_BUSQUEDA_POR_DEFECTO,
+} from './reglas.js';
 
 export interface ConfiguracionArmar {
   supabaseUrl: string;
@@ -14,6 +20,8 @@ export interface ConfiguracionProcesar extends ConfiguracionArmar {
   /** Hora de inicio del job (segundos desde 1970). */
   inicioJob: number;
   minutosAntesDeRelanzar: number;
+  /** Tiempo máximo de gosom por búsqueda, en segundos. */
+  segundosPorBusqueda: number;
 }
 
 export type Resultado<T> = { ok: true; config: T } | { ok: false; errores: string[] };
@@ -64,6 +72,18 @@ export function leerConfiguracionProcesar(env: Entorno): Resultado<Configuracion
     else errores.push(`MINUTOS_ANTES_DE_RELANZAR tiene que ser un número entero de 1 a ${MINUTOS_RELANZAR_MAXIMO}.`);
   }
 
+  const segundosTexto = env['SEGUNDOS_POR_BUSQUEDA']?.trim() ?? '';
+  let segundosPorBusqueda = SEGUNDOS_POR_BUSQUEDA_POR_DEFECTO;
+  if (segundosTexto !== '') {
+    const n = /^\d+$/.test(segundosTexto) ? Number(segundosTexto) : NaN;
+    if (Number.isInteger(n) && n >= SEGUNDOS_POR_BUSQUEDA_MINIMO && n <= SEGUNDOS_POR_BUSQUEDA_MAXIMO) segundosPorBusqueda = n;
+    else {
+      errores.push(
+        `SEGUNDOS_POR_BUSQUEDA tiene que ser un número entero de ${SEGUNDOS_POR_BUSQUEDA_MINIMO} a ${SEGUNDOS_POR_BUSQUEDA_MAXIMO}.`,
+      );
+    }
+  }
+
   if (errores.length > 0) return { ok: false, errores };
-  return { ok: true, config: { ...base, carpetaTrabajo, imagenGosom, inicioJob, minutosAntesDeRelanzar } };
+  return { ok: true, config: { ...base, carpetaTrabajo, imagenGosom, inicioJob, minutosAntesDeRelanzar, segundosPorBusqueda } };
 }

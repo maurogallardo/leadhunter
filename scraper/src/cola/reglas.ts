@@ -1,6 +1,10 @@
 // Reglas de la cola de búsquedas: funciones puras, sin red, sin base, sin
 // Docker. Todo lo que decide la cola está acá (y probado en reglas.test.ts).
 
+import { claseDeError } from '../importacion/decision.js';
+
+export { claseDeError };
+
 /** Fuente de la cola (columna cola_busquedas.fuente). */
 export const FUENTE_COLA = 'gosom';
 
@@ -23,6 +27,20 @@ export const MINUTOS_RELANZAR_MAXIMO = 315;
 
 /** Largo máximo de una consulta (igual que en "Buscar"). */
 export const LARGO_MAXIMO_CONSULTA = 200;
+
+/**
+ * Tiempo máximo de gosom por búsqueda, en segundos. Si se pasa, se corta
+ * gosom (y su contenedor), la búsqueda queda en error y la corrida sigue.
+ * La más larga vista tardó 619 s; las grandes, de 4 a 10 minutos.
+ * Tope 1500 (25 min) para que entre en el job: 315 min + 25 + 1 de margen
+ * del vigilante + importar y cerrar < 350 (timeout-minutes del workflow).
+ */
+export const SEGUNDOS_POR_BUSQUEDA_POR_DEFECTO = 1200;
+export const SEGUNDOS_POR_BUSQUEDA_MINIMO = 60;
+export const SEGUNDOS_POR_BUSQUEDA_MAXIMO = 1500;
+
+/** Tope de cada llamada a Supabase en Procesar cola (milisegundos). */
+export const MS_POR_LLAMADA_A_LA_BASE = 60_000;
 
 // ---------------------------------------------------------------------
 // Tipos (filas de la base ya validadas)
@@ -322,6 +340,63 @@ export interface DatosBusqueda {
   unidos: number;
   /** Búsquedas seguidas con 0 resultados ANTES de esta (en esta corrida). */
   cerosSeguidosAntes: number;
+  /** gosom se cortó por pasar el tiempo máximo por búsqueda. */
+  tiempoAgotado?: boolean;
+  /** Si la importación se cortó: por el CSV o por la base. */
+  etapaImportacion?: 'csv' | 'base' | null;
+  /** Clase del último error de la importación (ya segura para imprimir). */
+  claseErrorImportacion?: string | null;
+}
+
+// ---------------------------------------------------------------------
+// Errores: categoría, clase y código (nunca el mensaje)
+// ---------------------------------------------------------------------
+
+export type CategoriaError = 'tiempo_agotado' | 'gosom' | 'base_de_datos' | 'csv' | 'desconocido';
+
+/** Lo único que se imprime de un error: categoría, clase y código numérico. */
+export interface DetalleError {
+  categoria: CategoriaError;
+  clase: string;
+  codigo: number | null;
+}
+
+/** Código numérico del error si lo hay (ej. código de Postgres 23505 o estado HTTP); si no, null. */
+export function codigoNumerico(error: unknown): number | null {
+  if (typeof error === 'string') return /^\d{1,6}$/.test(error) ? Number(error) : null;
+  if (!error || typeof error !== 'object') return null;
+  const codigo = (error as { code?: unknown }).code;
+  if (typeof codigo === 'string' && /^\d{1,6}$/.test(codigo)) return Number(codigo);
+  if (typeof codigo === 'number' && Number.isInteger(codigo) && codigo >= 0) return codigo;
+  const estado = (error as { status?: unknown }).status;
+  if (typeof estado === 'number' && Number.isInteger(estado) && estado >= 100 && estado <= 599) return estado;
+  return null;
+}
+
+/** Detalle seguro de una excepción (ej. una llamada a la base que falló). */
+export const detalleDeExcepcion = (categoria: CategoriaError, error: unknown): DetalleError => ({
+  categoria,
+  clase: claseDeError(error),
+  codigo: codigoNumerico(error),
+});
+
+/** Línea del log para una búsqueda con error o cortada. Solo números y palabras fijas. */
+export function lineaErrorBusqueda(numero: number, d: DetalleError): string {
+  return `  Error en busqueda ${numero}: categoria ${d.categoria} | clase ${d.clase} | codigo ${d.codigo ?? 'ninguno'}`;
+}
+
+/** Línea del log cuando EMPIEZA una búsqueda (para ver cuál se colgó). */
+export const lineaInicioBusqueda = (numero: number, alEmpezar: number): string =>
+  `Busqueda ${numero} (de ${alEmpezar} al empezar): empieza`;
+
+/**
+ * Después de un error en una búsqueda: si ya van MAXIMO_BUSQUEDAS_CON_ERROR_SEGUIDAS
+ * seguidas, se corta la corrida (algo falla en general, ej. la base no
+ * responde). Si no, es un error aislado y la corrida sigue con la próxima.
+ */
+export function trasError(erroresSeguidosAntes: number): { erroresSeguidos: number; cortar: boolean } {
+  const erroresSeguidos = erroresSeguidosAntes + 1;
+  return { erroresSeguidos, cortar: erroresSeguidos >= MAXIMO_BUSQUEDAS_CON_ERROR_SEGUIDAS };
 }
 
 export type MotivoBloqueo = 'senales_fuertes' | 'senales_debiles_sin_resultados' | 'dos_sin_resultados';
@@ -333,7 +408,7 @@ export type MotivoBloqueo = 'senales_fuertes' | 'senales_debiles_sin_resultados'
  */
 export type ResultadoBusqueda =
   | { tipo: 'hecha'; leadsEncontrados: number; cerosSeguidos: number; senalesDebilesConResultados: boolean }
-  | { tipo: 'error'; errorMensaje: string; cerosSeguidos: number; senalesDebilesConResultados: boolean }
+  | { tipo: 'error'; errorMensaje: string; detalle: DetalleError; cerosSeguidos: number; senalesDebilesConResultados: boolean }
   | { tipo: 'bloqueo'; motivo: MotivoBloqueo; cerosSeguidos: number };
 
 /**
@@ -343,8 +418,9 @@ export type ResultadoBusqueda =
  * 2. bloqueo por señales débiles (blocked, 429) SOLO si la búsqueda trajo
  *    0 filas; con filas no es bloqueo (se cuenta aparte);
  * 3. bloqueo por 2 búsquedas seguidas con 0 resultados (esta y la anterior);
- * 4. error: importación cortada, filas que no se guardaron, o gosom
- *    terminó con error sin dejar resultados;
+ * 4. error: gosom cortado por tiempo (aunque haya dejado filas: lo que
+ *    trajo se importa igual), importación cortada, filas que no se
+ *    guardaron, o gosom terminó con error sin dejar resultados;
  * 5. hecha (aunque tenga 0 resultados, si es la primera con 0).
  * Los mensajes de error son cortos y solo llevan números/códigos.
  */
@@ -357,10 +433,33 @@ export function resultadoDeBusqueda(d: DatosBusqueda): ResultadoBusqueda {
 
   const senalesDebilesConResultados = d.senalesDebiles > 0 && d.filas > 0;
   const codigo = d.codigoError ?? 'desconocido';
-  const error = (errorMensaje: string): ResultadoBusqueda => ({ tipo: 'error', errorMensaje, cerosSeguidos, senalesDebilesConResultados });
-  if (d.importacionFatal) return error(`importacion cortada (codigo ${codigo})`);
-  if (d.erroresImportacion > 0) return error(`${d.erroresImportacion} filas no se guardaron (codigo ${codigo})`);
-  if (d.filas === 0 && d.codigoGosom !== 0) return error(`gosom fallo sin resultados (codigo ${d.codigoGosom ?? 'desconocido'})`);
+  const error = (errorMensaje: string, detalle: DetalleError): ResultadoBusqueda => ({
+    tipo: 'error',
+    errorMensaje,
+    detalle,
+    cerosSeguidos,
+    senalesDebilesConResultados,
+  });
+  const deImportacion = (categoria: CategoriaError): DetalleError => ({
+    categoria,
+    clase: d.claseErrorImportacion ?? 'desconocida',
+    codigo: codigoNumerico(d.codigoError),
+  });
+  if (d.tiempoAgotado) {
+    return error('tiempo agotado (gosom cortado)', { categoria: 'tiempo_agotado', clase: 'LimiteDeTiempo', codigo: d.codigoGosom });
+  }
+  if (d.importacionFatal) {
+    const categoria = d.etapaImportacion === 'csv' ? 'csv' : d.etapaImportacion === 'base' ? 'base_de_datos' : 'desconocido';
+    return error(`importacion cortada (codigo ${codigo})`, deImportacion(categoria));
+  }
+  if (d.erroresImportacion > 0) return error(`${d.erroresImportacion} filas no se guardaron (codigo ${codigo})`, deImportacion('base_de_datos'));
+  if (d.filas === 0 && d.codigoGosom !== 0) {
+    return error(`gosom fallo sin resultados (codigo ${d.codigoGosom ?? 'desconocido'})`, {
+      categoria: 'gosom',
+      clase: 'CodigoDeSalida',
+      codigo: d.codigoGosom,
+    });
+  }
   return { tipo: 'hecha', leadsEncontrados: d.nuevos + d.unidos, cerosSeguidos, senalesDebilesConResultados };
 }
 
@@ -447,6 +546,10 @@ export interface Totales {
   busquedasDevueltas: number;
   /** Búsquedas con "blocked"/"429" en el log pero con filas (no es bloqueo). */
   busquedasConSenalesDebiles: number;
+  /** Búsquedas en las que gosom se cortó por pasar el tiempo máximo. */
+  busquedasCortadasPorTiempo: number;
+  /** Errores de una búsqueda (sin contar los cortes por tiempo) después de los que la corrida siguió. */
+  erroresAislados: number;
   leadsNuevos: number;
   leadsUnidos: number;
 }
@@ -456,6 +559,8 @@ export const totalesIniciales = (): Totales => ({
   busquedasConError: 0,
   busquedasDevueltas: 0,
   busquedasConSenalesDebiles: 0,
+  busquedasCortadasPorTiempo: 0,
+  erroresAislados: 0,
   leadsNuevos: 0,
   leadsUnidos: 0,
 });
@@ -466,10 +571,15 @@ export function sumarBusqueda(t: Totales, r: ResultadoBusqueda, nuevos: number, 
     busquedasConError: t.busquedasConError + (r.tipo === 'error' ? 1 : 0),
     busquedasDevueltas: t.busquedasDevueltas + (r.tipo === 'bloqueo' ? 1 : 0),
     busquedasConSenalesDebiles: t.busquedasConSenalesDebiles + (r.tipo !== 'bloqueo' && r.senalesDebilesConResultados ? 1 : 0),
+    busquedasCortadasPorTiempo: t.busquedasCortadasPorTiempo + (r.tipo === 'error' && r.detalle.categoria === 'tiempo_agotado' ? 1 : 0),
+    erroresAislados: t.erroresAislados,
     leadsNuevos: t.leadsNuevos + nuevos,
     leadsUnidos: t.leadsUnidos + unidos,
   };
 }
+
+/** Suma un error aislado (un error después del que la corrida siguió). */
+export const sumarErrorAislado = (t: Totales): Totales => ({ ...t, erroresAislados: t.erroresAislados + 1 });
 
 export interface DatosResumen {
   totales: Totales;
@@ -493,6 +603,8 @@ export function lineasResumenCola(d: DatosResumen): string[] {
     `Busquedas con error: ${d.totales.busquedasConError}`,
     `Busquedas devueltas a pendiente por bloqueo: ${d.totales.busquedasDevueltas}`,
     `Busquedas con senales debiles pero con resultados (no es bloqueo): ${d.totales.busquedasConSenalesDebiles}`,
+    `Busquedas cortadas por tiempo: ${d.totales.busquedasCortadasPorTiempo}`,
+    `Busquedas con error aislado (la corrida siguio): ${d.totales.erroresAislados}`,
     `Leads nuevos: ${d.totales.leadsNuevos}`,
     `Leads unidos con existentes: ${d.totales.leadsUnidos}`,
     `Pendientes que quedan (incluye errores a reintentar): ${d.quedan ?? 'no se pudo contar'}`,
@@ -510,6 +622,8 @@ export function detalleCorridaCola(d: DatosResumen & { interrumpidas: number; co
     `con_error=${d.totales.busquedasConError}`,
     `devueltas=${d.totales.busquedasDevueltas}`,
     `senales_debiles_con_resultados=${d.totales.busquedasConSenalesDebiles}`,
+    `cortadas_por_tiempo=${d.totales.busquedasCortadasPorTiempo}`,
+    `errores_aislados=${d.totales.erroresAislados}`,
     `nuevos=${d.totales.leadsNuevos}`,
     `unidos=${d.totales.leadsUnidos}`,
     `quedan=${d.quedan ?? 'desconocido'}`,

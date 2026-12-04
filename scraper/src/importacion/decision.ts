@@ -168,6 +168,26 @@ export function lineasDeResumen(c: Contadores, estado: EstadoCorrida, bloqueo: b
   ];
 }
 
+const NOMBRE_DE_CLASE = /^[A-Za-z][A-Za-z0-9]{0,39}$/;
+const CLASE_AL_PRINCIPIO = /^([A-Za-z]{1,34}Error):/;
+
+/**
+ * Clase del error, segura para imprimir: el "name" del error si es una sola
+ * palabra; si no, la palabra "...Error" del principio del mensaje (así
+ * vienen los errores de red de Supabase, ej. "TypeError: fetch failed");
+ * si no, "desconocida". Nunca devuelve el mensaje.
+ */
+export function claseDeError(error: unknown): string {
+  if (error && typeof error === 'object') {
+    const nombre = (error as { name?: unknown }).name;
+    if (typeof nombre === 'string' && NOMBRE_DE_CLASE.test(nombre)) return nombre;
+    const mensaje = (error as { message?: unknown }).message;
+    const m = typeof mensaje === 'string' ? CLASE_AL_PRINCIPIO.exec(mensaje) : null;
+    if (m?.[1]) return m[1];
+  }
+  return 'desconocida';
+}
+
 /**
  * Convierte cualquier error en un código corto y seguro para imprimir.
  * NUNCA devuelve el mensaje del error (puede traer datos de la fila).

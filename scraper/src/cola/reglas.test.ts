@@ -183,7 +183,7 @@ describe('reintentos (máximo 3 intentos en total)', () => {
 
   it('ciclo completo: 3 errores seguidos y queda en error para siempre', () => {
     let p = pendiente('p', 'r', 'z');
-    const error = { tipo: 'error', errorMensaje: 'x', cerosSeguidos: 0, senalesDebilesConResultados: false } as const;
+    const error = { tipo: 'error', errorMensaje: 'x', detalle: { categoria: 'gosom', clase: 'CodigoDeSalida', codigo: 1 }, cerosSeguidos: 0, senalesDebilesConResultados: false } as const;
     for (let intento = 1; intento <= 3; intento++) {
       expect(esElegible(p)).toBe(true);
       const tomado = cambioAlTomar(p, 'T');
@@ -295,7 +295,13 @@ describe('bloqueo', () => {
 
   it('gosom falló sin resultados -> error (y cuenta como cero); el segundo cero seguido es bloqueo', () => {
     const fallo = { ...base, filas: 0, nuevos: 0, unidos: 0, codigoGosom: 124 };
-    expect(resultadoDeBusqueda(fallo)).toEqual({ tipo: 'error', errorMensaje: 'gosom fallo sin resultados (codigo 124)', cerosSeguidos: 1, senalesDebilesConResultados: false });
+    expect(resultadoDeBusqueda(fallo)).toEqual({
+      tipo: 'error',
+      errorMensaje: 'gosom fallo sin resultados (codigo 124)',
+      detalle: { categoria: 'gosom', clase: 'CodigoDeSalida', codigo: 124 },
+      cerosSeguidos: 1,
+      senalesDebilesConResultados: false,
+    });
     expect(resultadoDeBusqueda({ ...fallo, cerosSeguidosAntes: 1 })).toMatchObject({ tipo: 'bloqueo' });
     expect(resultadoDeBusqueda({ ...fallo, codigoGosom: null })).toMatchObject({ errorMensaje: 'gosom fallo sin resultados (codigo desconocido)' });
   });
@@ -454,13 +460,15 @@ describe('totales y resumen', () => {
   it('suma por tipo y el resumen solo tiene números y estados', () => {
     let t = totalesIniciales();
     t = sumarBusqueda(t, { tipo: 'hecha', leadsEncontrados: 3, cerosSeguidos: 0, senalesDebilesConResultados: true }, 2, 1);
-    t = sumarBusqueda(t, { tipo: 'error', errorMensaje: 'x', cerosSeguidos: 0, senalesDebilesConResultados: false }, 0, 0);
+    t = sumarBusqueda(t, { tipo: 'error', errorMensaje: 'x', detalle: { categoria: 'gosom', clase: 'CodigoDeSalida', codigo: 1 }, cerosSeguidos: 0, senalesDebilesConResultados: false }, 0, 0);
     t = sumarBusqueda(t, { tipo: 'bloqueo', motivo: 'dos_sin_resultados', cerosSeguidos: 2 }, 0, 0);
     expect(t).toEqual({
       busquedasHechas: 1,
       busquedasConError: 1,
       busquedasDevueltas: 1,
       busquedasConSenalesDebiles: 1,
+      busquedasCortadasPorTiempo: 0,
+      erroresAislados: 0,
       leadsNuevos: 2,
       leadsUnidos: 1,
     });

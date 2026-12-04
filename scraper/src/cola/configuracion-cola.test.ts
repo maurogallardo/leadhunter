@@ -53,3 +53,23 @@ describe('leerConfiguracionProcesar', () => {
     expect(r.errores.join(' ')).not.toContain('clave-ficticia-de-prueba');
   });
 });
+
+describe('tiempo máximo por búsqueda', () => {
+  it('vacío o ausente -> 1200 segundos; dentro del rango -> se respeta', () => {
+    const sin = leerConfiguracionProcesar(COMPLETA);
+    expect(sin.ok && sin.config.segundosPorBusqueda).toBe(1200);
+    const vacio = leerConfiguracionProcesar({ ...COMPLETA, SEGUNDOS_POR_BUSQUEDA: '' });
+    expect(vacio.ok && vacio.config.segundosPorBusqueda).toBe(1200);
+    const propio = leerConfiguracionProcesar({ ...COMPLETA, SEGUNDOS_POR_BUSQUEDA: '900' });
+    expect(propio.ok && propio.config.segundosPorBusqueda).toBe(900);
+  });
+
+  it('fuera de rango o no numérico -> error que no muestra el valor', () => {
+    for (const valor of ['59', '1501', '12.5', 'abc', '-1']) {
+      const r = leerConfiguracionProcesar({ ...COMPLETA, SEGUNDOS_POR_BUSQUEDA: valor });
+      if (r.ok) throw new Error('se esperaba error');
+      expect(r.errores.join(' ')).toContain('SEGUNDOS_POR_BUSQUEDA');
+      expect(r.errores.join(' ')).not.toContain(valor);
+    }
+  });
+});

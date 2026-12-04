@@ -14,6 +14,11 @@ on:
         required: false
         type: number
         default: 315
+      segundos_por_busqueda:
+        description: 'Tiempo máximo de cada búsqueda en segundos (60 a 1500). Dejá 1200; si gosom se pasa, se corta esa búsqueda y la corrida sigue.'
+        required: false
+        type: number
+        default: 1200
 
 permissions:
   contents: read
@@ -30,7 +35,10 @@ jobs:
   procesar:
     runs-on: ubuntu-latest
     # GitHub corta a las 6 horas (360). La corrida deja de empezar búsquedas a
-    # los 315 minutos; cada búsqueda dura como máximo 30 minutos de gosom.
+    # los 315 minutos; cada búsqueda dura como máximo segundos_por_busqueda
+    # de gosom (1200 = 20 min; tope 1500 = 25 min), + hasta 2 min para
+    # cortarla y borrar el contenedor. 315 + 20 + 2 = 337 (con el tope,
+    # 342): quedan 13 (u 8) minutos para importar, cerrar y relanzar.
     timeout-minutes: 350
     env:
       # Versión FIJA de la imagen oficial (no "latest"), igual que en buscar.yml.
@@ -38,12 +46,15 @@ jobs:
       # Carpeta de trabajo fuera del repo. Nada de esto se sube.
       WORK: /tmp/leadhunter-cola
       MINUTOS_MAXIMOS: '315'
+      SEGUNDOS_MINIMOS_BUSQUEDA: '60'
+      SEGUNDOS_MAXIMOS_BUSQUEDA: '1500'
     steps:
       # El dato de entrada se pasa por variable de entorno y se usa entre
       # comillas: nunca se pega dentro del script (evita inyección).
       - name: Anotar hora de inicio y validar datos de entrada
         env:
           MINUTOS: ${{ inputs.minutos_antes_de_relanzar }}
+          SEGUNDOS: ${{ inputs.segundos_por_busqueda }}
         run: |
           set -euo pipefail
           echo "INICIO_JOB=$(date +%s)" >> "$GITHUB_ENV"
@@ -53,8 +64,14 @@ jobs:
             exit 1
           fi
           echo "MINUTOS_ANTES_DE_RELANZAR=$MINUTOS" >> "$GITHUB_ENV"
+          SEGUNDOS="${SEGUNDOS:-1200}"
+          if ! [[ "$SEGUNDOS" =~ ^[0-9]+$ ]] || [ "$SEGUNDOS" -lt "$SEGUNDOS_MINIMOS_BUSQUEDA" ] || [ "$SEGUNDOS" -gt "$SEGUNDOS_MAXIMOS_BUSQUEDA" ]; then
+            echo "ERROR: segundos_por_busqueda tiene que ser un numero entero de $SEGUNDOS_MINIMOS_BUSQUEDA a $SEGUNDOS_MAXIMOS_BUSQUEDA."
+            exit 1
+          fi
+          echo "SEGUNDOS_POR_BUSQUEDA=$SEGUNDOS" >> "$GITHUB_ENV"
           mkdir -p "$WORK"
-          echo "Datos de entrada OK. Minutos antes de relanzar: $MINUTOS"
+          echo "Datos de entrada OK. Minutos antes de relanzar: $MINUTOS. Segundos maximos por busqueda: $SEGUNDOS"
 
       - name: Checkout
         uses: actions/checkout@v7
