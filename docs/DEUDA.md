@@ -11,6 +11,7 @@ Cuando un tema se resuelve, se cambia su estado a "cerrado" con la fecha.
 | 4 | Bloqueo de Google y relanzamiento sin verificar en un caso real | medio | 2026-11-16 | abierto |
 | 11 | La regla de "dos búsquedas seguidas sin resultados" frena la cola en pueblos chicos | medio | 2026-11-16 | abierto |
 | 17 | Provincia de los leads guardada como "Provincia de Buenos Aires" en vez de "Buenos Aires" | medio | 2026-12-03 | cerrado (2026-12-03) |
+| 22 | Una búsqueda colgada frenó la cola 5 horas y un error aislado cortó una corrida | medio | 2026-12-04 | abierto |
 | 5 | Workflows programados de GitHub pueden retrasarse o desactivarse | bajo | 2026-11-16 | abierto |
 | 6 | Faltan zonas de Córdoba fuera de la capital | bajo | 2026-11-16 | abierto |
 | 7 | Unos 70 resultados como máximo por búsqueda | bajo | 2026-11-16 | abierto |
@@ -98,6 +99,18 @@ Cuando un tema se resuelve, se cambia su estado a "cerrado" con la fecha.
   - De los 1271 leads de Buenos Aires, 899 están activos (los que muestra el panel) y 372 están descartados con motivo `sin_contacto_inicial` (regla que ya existía).
   - El código (`unificarProvincia`) está cubierto por 358 tests, verdes en `main`.
   - Pendiente de confirmar con datos reales: que los leads NUEVOS de Google se guarden como 'Buenos Aires'. Se confirma en la próxima tanda de Buenos Aires (zonas de prioridad 11 a 100). Si aparece 'Provincia de Buenos Aires' otra vez, reabrir este ítem.
+
+### 22. Una búsqueda colgada frenó la cola 5 horas y un error aislado cortó una corrida
+
+- **Qué es:**
+  - Corrida del 2026-12-04: empezó con 525 pendientes, hizo 25 búsquedas (cerca de 1 hora) y no imprimió nada más. La búsqueda 26 quedó esperando unas 5 horas sin dar error, hasta que GitHub canceló el job a las 5 h 50 min. Como el job se canceló, no corrió "Relanzar si quedan pendientes" y la cola quedó frenada con unas 500 pendientes.
+  - Corrida #16 de Córdoba (2026-11-20): un error suelto ("codigo de error: desconocido") cortó toda la corrida, sin relanzar y sin la causa en el log.
+- **Por qué importa:** la cola se frena sin aviso y hay que relanzarla a mano; con un error suelto se pierde el resto de la corrida.
+- **Qué hay que hacer:** en la rama `prueba/cola-resiliente`: tiempo máximo por búsqueda (1200 s por defecto), topes de tiempo en gosom y en las llamadas a Supabase, errores aislados que no cortan la corrida (con 3 seguidos sí se corta), y la causa en el log (categoría, clase y código, nunca el mensaje). Falta decidir si el relanzado automático también corre cuando el job termina mal o cancelado.
+- **Relacionados:** ítem 4 (bloqueo y relanzamiento sin verificar en un caso real) e ítem 11 (la regla de "dos búsquedas seguidas sin resultados").
+- **Riesgo:** medio.
+- **Fecha:** 2026-12-04.
+- **Estado:** abierto. Se cierra solo cuando una corrida real lo demuestre.
 
 ## Riesgo bajo
 
